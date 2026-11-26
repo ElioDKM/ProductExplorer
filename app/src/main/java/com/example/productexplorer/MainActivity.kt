@@ -31,6 +31,11 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -59,7 +64,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// DONNÉES
+// =====================================================================
+// DONNÉES (TP4)
+// =====================================================================
 
 data class ProductUi(
     val id: Int,
@@ -108,7 +115,7 @@ fun sampleProductOutOfStock(): ProductUi {
     )
 }
 
-// liste locale de produits
+// TP6 : liste locale de produits
 fun sampleProducts(): List<ProductUi> {
     return listOf(
         sampleProduct(),
@@ -142,12 +149,14 @@ fun sampleProducts(): List<ProductUi> {
     )
 }
 
-// liste locale de catégories
+// TP6 : liste locale de catégories
 fun sampleCategories(): List<String> {
     return listOf("Smartphones", "Audio", "Wearables", "Maison")
 }
 
+// =====================================================================
 // ÉCRAN CATALOGUE (TP6)
+// =====================================================================
 
 @Composable
 fun ProductCatalogScreen(
@@ -155,11 +164,56 @@ fun ProductCatalogScreen(
     onProductClick: (ProductUi) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // ===== TP8 : ÉTATS =====
+
+    // Texte saisi dans la recherche (conservé après une rotation)
+    var searchQuery by rememberSaveable {
+        mutableStateOf("")
+    }
+
+    // Filtre « produits en stock uniquement »
+    var showOnlyInStock by rememberSaveable {
+        mutableStateOf(false)
+    }
+
+    // Identifiants des produits favoris, ex. [1, 3]
+    var favoriteProductIds by rememberSaveable {
+        mutableStateOf(listOf<Int>())
+    }
+
+    // Ajoute ou retire un produit des favoris (nouvelle liste à chaque fois)
+    fun toggleFavorite(productId: Int) {
+        favoriteProductIds = if (favoriteProductIds.contains(productId)) {
+            favoriteProductIds - productId
+        } else {
+            favoriteProductIds + productId
+        }
+    }
+
+    // Liste filtrée : recalculée seulement si products, searchQuery
+    // ou showOnlyInStock changent
+    val filteredProducts = remember(products, searchQuery, showOnlyInStock) {
+        products.filter { product ->
+            val matchesSearch =
+                product.title.contains(searchQuery, ignoreCase = true) ||
+                        product.brand.contains(searchQuery, ignoreCase = true) ||
+                        product.category.contains(searchQuery, ignoreCase = true)
+
+            val matchesStock =
+                !showOnlyInStock || product.stock > 0
+
+            matchesSearch && matchesStock
+        }
+    }
+
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
+            // TP7 : fond fourni par le thème (s'adapte au clair / sombre)
             .background(MaterialTheme.colorScheme.background),
+        // Marge intérieure autour du contenu de la liste
         contentPadding = PaddingValues(16.dp),
+        // Espace vertical entre les éléments de la liste
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -177,16 +231,60 @@ fun ProductCatalogScreen(
             )
         }
 
+        // TP8 : champ de recherche lié à l'état searchQuery
+        item {
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { newValue ->
+                    searchQuery = newValue
+                },
+                label = {
+                    Text(text = "Rechercher un produit")
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+
+        // TP8 : bouton qui active / désactive le filtre stock
+        item {
+            Button(
+                onClick = {
+                    showOnlyInStock = !showOnlyInStock
+                }
+            ) {
+                Text(
+                    text = if (showOnlyInStock) {
+                        "Afficher tous les produits"
+                    } else {
+                        "Afficher uniquement les produits en stock"
+                    }
+                )
+            }
+        }
+
         item {
             CategoryRow(categories = sampleCategories())
         }
 
+        // TP8 : nombre de résultats, mis à jour automatiquement
+        item {
+            Text(
+                text = "${filteredProducts.size} produit(s) affiché(s)",
+                style = MaterialTheme.typography.bodyMedium
+            )
+        }
+
+        // TP8 : on affiche la liste filtrée au lieu de la liste complète
         items(
-            items = products,
+            items = filteredProducts,
             key = { product -> product.id }
         ) { product ->
             ProductListItem(
                 product = product,
+                isFavorite = favoriteProductIds.contains(product.id),
+                onFavoriteClick = {
+                    toggleFavorite(product.id)
+                },
                 onClick = {
                     onProductClick(product)
                 }
@@ -198,10 +296,12 @@ fun ProductCatalogScreen(
 @Composable
 fun ProductListItem(
     product: ProductUi,
+    isFavorite: Boolean,
+    onFavoriteClick: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // carte qui utilise la forme, la couleur et l'élévation du thème
+    // TP7 : carte qui utilise la forme, la couleur et l'élévation du thème
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -235,6 +335,17 @@ fun ProductListItem(
             Button(onClick = onClick) {
                 Text(text = "Voir le produit")
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            // TP8 : la carte affiche l'état favori et signale le clic
+            Button(onClick = onFavoriteClick) {
+                Text(
+                    text = if (isFavorite) {
+                        "Retirer des favoris"
+                    } else {
+                        "Ajouter aux favoris"
+                    }
+                )
+            }
         }
     }
 }
@@ -254,7 +365,9 @@ fun CategoryRow(
     }
 }
 
-// ÉCRAN D'ACCUEIL
+// =====================================================================
+// ÉCRAN D'ACCUEIL (TP5) — conservé, plus affiché au lancement
+// =====================================================================
 
 @Composable
 fun ProductHomeScreen(
@@ -384,7 +497,7 @@ fun CategoryChip(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    // couleur de fond + couleur de contenu fournies par le thème
+    // TP7 : couleur de fond + couleur de contenu fournies par le thème
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
@@ -462,7 +575,9 @@ fun DailyOfferBox(
     }
 }
 
-// ÉCRAN DÉTAIL
+// =====================================================================
+// ÉCRAN DÉTAIL (TP4) — conservé, plus affiché au lancement
+// =====================================================================
 
 @Composable
 fun ProductDetailScreen(
@@ -670,8 +785,11 @@ fun AddToCartButton(
     }
 }
 
+// =====================================================================
 // PREVIEWS
+// =====================================================================
 
+// TP7 : même écran, thème sombre forcé
 @Preview(
     showBackground = true,
     name = "Catalogue - Dark Theme"
@@ -686,6 +804,7 @@ fun ProductCatalogScreenDarkPreview() {
     }
 }
 
+// TP7 : même écran, thème clair forcé
 @Preview(
     showBackground = true,
     name = "Catalogue - Light Theme"
