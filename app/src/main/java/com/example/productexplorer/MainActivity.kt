@@ -51,8 +51,10 @@ class MainActivity : ComponentActivity() {
             ProductExplorerTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     // TP6 : le catalogue remplace l'écran d'accueil au lancement
-                    ProductCatalogScreen(
+                    // TP9 : on appelle le composable stateful
+                    ProductCatalogContainer(
                         products = sampleProducts(),
+                        categories = sampleCategories(),
                         onProductClick = {
                             // Plus tard : ouvrir le détail du produit
                         },
@@ -158,14 +160,17 @@ fun sampleCategories(): List<String> {
 // ÉCRAN CATALOGUE (TP6)
 // =====================================================================
 
+// =====================================================================
+// TP9 : COMPOSABLE STATEFUL — possède l'état et la logique
+// =====================================================================
+
 @Composable
-fun ProductCatalogScreen(
+fun ProductCatalogContainer(
     products: List<ProductUi>,
+    categories: List<String>,
     onProductClick: (ProductUi) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // ===== TP8 : ÉTATS =====
-
     // Texte saisi dans la recherche (conservé après une rotation)
     var searchQuery by rememberSaveable {
         mutableStateOf("")
@@ -179,15 +184,6 @@ fun ProductCatalogScreen(
     // Identifiants des produits favoris, ex. [1, 3]
     var favoriteProductIds by rememberSaveable {
         mutableStateOf(listOf<Int>())
-    }
-
-    // Ajoute ou retire un produit des favoris (nouvelle liste à chaque fois)
-    fun toggleFavorite(productId: Int) {
-        favoriteProductIds = if (favoriteProductIds.contains(productId)) {
-            favoriteProductIds - productId
-        } else {
-            favoriteProductIds + productId
-        }
     }
 
     // Liste filtrée : recalculée seulement si products, searchQuery
@@ -206,6 +202,53 @@ fun ProductCatalogScreen(
         }
     }
 
+    // Ajoute ou retire un produit des favoris (nouvelle liste à chaque fois)
+    fun toggleFavorite(productId: Int) {
+        favoriteProductIds = if (favoriteProductIds.contains(productId)) {
+            favoriteProductIds - productId
+        } else {
+            favoriteProductIds + productId
+        }
+    }
+
+    // Les données descendent, les événements remontent
+    ProductCatalogScreen(
+        products = filteredProducts,
+        categories = categories,
+        searchQuery = searchQuery,
+        onSearchQueryChange = { newValue ->
+            searchQuery = newValue
+        },
+        showOnlyInStock = showOnlyInStock,
+        onToggleStockFilter = {
+            showOnlyInStock = !showOnlyInStock
+        },
+        favoriteProductIds = favoriteProductIds,
+        onFavoriteClick = { productId ->
+            toggleFavorite(productId)
+        },
+        onProductClick = onProductClick,
+        modifier = modifier
+    )
+}
+
+// =====================================================================
+// TP9 : COMPOSABLE STATELESS — affiche les valeurs reçues, signale les clics
+// =====================================================================
+
+@Composable
+fun ProductCatalogScreen(
+    products: List<ProductUi>,
+    categories: List<String>,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    showOnlyInStock: Boolean,
+    onToggleStockFilter: () -> Unit,
+    favoriteProductIds: List<Int>,
+    onFavoriteClick: (Int) -> Unit,
+    onProductClick: (ProductUi) -> Unit,
+    modifier: Modifier = Modifier
+) {
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -231,13 +274,11 @@ fun ProductCatalogScreen(
             )
         }
 
-        // TP8 : champ de recherche lié à l'état searchQuery
+        // Le champ affiche une valeur et signale les changements
         item {
             OutlinedTextField(
                 value = searchQuery,
-                onValueChange = { newValue ->
-                    searchQuery = newValue
-                },
+                onValueChange = onSearchQueryChange,
                 label = {
                     Text(text = "Rechercher un produit")
                 },
@@ -245,12 +286,10 @@ fun ProductCatalogScreen(
             )
         }
 
-        // TP8 : bouton qui active / désactive le filtre stock
+        // Le bouton affiche l'état actuel et signale le clic au parent
         item {
             Button(
-                onClick = {
-                    showOnlyInStock = !showOnlyInStock
-                }
+                onClick = onToggleStockFilter
             ) {
                 Text(
                     text = if (showOnlyInStock) {
@@ -262,28 +301,28 @@ fun ProductCatalogScreen(
             }
         }
 
-        item {
-            CategoryRow(categories = sampleCategories())
-        }
-
-        // TP8 : nombre de résultats, mis à jour automatiquement
+        // products est déjà filtré par le container
         item {
             Text(
-                text = "${filteredProducts.size} produit(s) affiché(s)",
+                text = "${products.size} produit(s) affiché(s)",
                 style = MaterialTheme.typography.bodyMedium
             )
         }
 
-        // TP8 : on affiche la liste filtrée au lieu de la liste complète
+        // Les catégories sont reçues en paramètre
+        item {
+            CategoryRow(categories = categories)
+        }
+
         items(
-            items = filteredProducts,
+            items = products,
             key = { product -> product.id }
         ) { product ->
             ProductListItem(
                 product = product,
                 isFavorite = favoriteProductIds.contains(product.id),
                 onFavoriteClick = {
-                    toggleFavorite(product.id)
+                    onFavoriteClick(product.id)
                 },
                 onClick = {
                     onProductClick(product)
@@ -789,31 +828,50 @@ fun AddToCartButton(
 // PREVIEWS
 // =====================================================================
 
-// TP7 : même écran, thème sombre forcé
-@Preview(
-    showBackground = true,
-    name = "Catalogue - Dark Theme"
-)
-@Composable
-fun ProductCatalogScreenDarkPreview() {
-    ProductExplorerTheme(darkTheme = true) {
-        ProductCatalogScreen(
-            products = sampleProducts(),
-            onProductClick = {}
-        )
-    }
-}
-
-// TP7 : même écran, thème clair forcé
 @Preview(
     showBackground = true,
     name = "Catalogue - Light Theme"
 )
 @Composable
-fun ProductCatalogScreenLightPreview() {
+fun ProductCatalogContainerLightPreview() {
     ProductExplorerTheme(darkTheme = false) {
+        ProductCatalogContainer(
+            products = sampleProducts(),
+            categories = sampleCategories(),
+            onProductClick = {}
+        )
+    }
+}
+
+@Preview(
+    showBackground = true,
+    name = "Catalogue - Dark Theme"
+)
+@Composable
+fun ProductCatalogContainerDarkPreview() {
+    ProductExplorerTheme(darkTheme = true) {
+        ProductCatalogContainer(
+            products = sampleProducts(),
+            categories = sampleCategories(),
+            onProductClick = {}
+        )
+    }
+}
+
+// Écran stateless affiché directement avec des valeurs fixes
+@Preview(showBackground = true, name = "Catalogue - Stateless")
+@Composable
+fun ProductCatalogScreenStatelessPreview() {
+    ProductExplorerTheme {
         ProductCatalogScreen(
             products = sampleProducts(),
+            categories = sampleCategories(),
+            searchQuery = "",
+            onSearchQueryChange = {},
+            showOnlyInStock = false,
+            onToggleStockFilter = {},
+            favoriteProductIds = listOf(1),
+            onFavoriteClick = {},
             onProductClick = {}
         )
     }
