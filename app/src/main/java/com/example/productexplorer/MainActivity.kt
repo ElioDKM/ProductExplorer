@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -57,9 +59,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// =====================================================================
-// DONNÉES (TP4)
-// =====================================================================
+// DONNÉES
 
 data class ProductUi(
     val id: Int,
@@ -108,7 +108,7 @@ fun sampleProductOutOfStock(): ProductUi {
     )
 }
 
-// TP6 : liste locale de produits
+// liste locale de produits
 fun sampleProducts(): List<ProductUi> {
     return listOf(
         sampleProduct(),
@@ -142,14 +142,12 @@ fun sampleProducts(): List<ProductUi> {
     )
 }
 
-// TP6 : liste locale de catégories
+// liste locale de catégories
 fun sampleCategories(): List<String> {
     return listOf("Smartphones", "Audio", "Wearables", "Maison")
 }
 
-// =====================================================================
 // ÉCRAN CATALOGUE (TP6)
-// =====================================================================
 
 @Composable
 fun ProductCatalogScreen(
@@ -158,16 +156,17 @@ fun ProductCatalogScreen(
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        // Marge intérieure autour du contenu de la liste
+        modifier = modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
         contentPadding = PaddingValues(16.dp),
-        // Espace vertical entre les éléments de la liste
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
             Text(
                 text = "Catalogue produits",
-                style = MaterialTheme.typography.headlineMedium
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.primary
             )
         }
 
@@ -202,22 +201,35 @@ fun ProductListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
+    // carte qui utilise la forme, la couleur et l'élévation du thème
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 3.dp
+        )
+    ) {
         Column(
             modifier = Modifier.padding(16.dp)
         ) {
             Text(
                 text = product.title,
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = product.brand,
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.secondary
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "${product.price} € • ★ ${product.rating}",
-                style = MaterialTheme.typography.bodyMedium
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary
             )
             Spacer(modifier = Modifier.height(8.dp))
             Button(onClick = onClick) {
@@ -242,9 +254,7 @@ fun CategoryRow(
     }
 }
 
-// =====================================================================
-// ÉCRAN D'ACCUEIL (TP5) — conservé, plus affiché au lancement
-// =====================================================================
+// ÉCRAN D'ACCUEIL
 
 @Composable
 fun ProductHomeScreen(
@@ -374,15 +384,17 @@ fun CategoryChip(
     label: String,
     modifier: Modifier = Modifier
 ) {
+    // couleur de fond + couleur de contenu fournies par le thème
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.medium,
-        tonalElevation = 2.dp
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.secondary,
+        contentColor = MaterialTheme.colorScheme.onPrimary
     ) {
         Text(
             text = label,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodyMedium
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.labelLarge
         )
     }
 }
@@ -450,9 +462,7 @@ fun DailyOfferBox(
     }
 }
 
-// =====================================================================
-// ÉCRAN DÉTAIL (TP4) — conservé, plus affiché au lancement
-// =====================================================================
+// ÉCRAN DÉTAIL
 
 @Composable
 fun ProductDetailScreen(
@@ -660,14 +670,29 @@ fun AddToCartButton(
     }
 }
 
-// =====================================================================
 // PREVIEWS
-// =====================================================================
 
-@Preview(showBackground = true)
+@Preview(
+    showBackground = true,
+    name = "Catalogue - Dark Theme"
+)
 @Composable
-fun ProductCatalogScreenPreview() {
-    ProductExplorerTheme {
+fun ProductCatalogScreenDarkPreview() {
+    ProductExplorerTheme(darkTheme = true) {
+        ProductCatalogScreen(
+            products = sampleProducts(),
+            onProductClick = {}
+        )
+    }
+}
+
+@Preview(
+    showBackground = true,
+    name = "Catalogue - Light Theme"
+)
+@Composable
+fun ProductCatalogScreenLightPreview() {
+    ProductExplorerTheme(darkTheme = false) {
         ProductCatalogScreen(
             products = sampleProducts(),
             onProductClick = {}
