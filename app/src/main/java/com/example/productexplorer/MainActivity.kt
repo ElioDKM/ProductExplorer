@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,7 +36,11 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -157,7 +162,9 @@ data class ProductCatalogUiState(
     val categories: List<String> = emptyList(),
     val searchQuery: String = "",
     val showOnlyInStock: Boolean = false,
-    val favoriteProductIds: List<Int> = emptyList()
+    val favoriteProductIds: List<Int> = emptyList(),
+    // Extension TP11 : catégorie sélectionnée (null = toutes les catégories)
+    val selectedCategory: String? = null
 )
 
 // VIEWMODEL
@@ -179,7 +186,11 @@ class ProductCatalogViewModel : ViewModel() {
     val uiState: StateFlow<ProductCatalogUiState> = _uiState.asStateFlow()
 
     // Filtre pur : reçoit des valeurs, retourne une nouvelle liste
-    private fun filterProducts(searchQuery: String, showOnlyInStock: Boolean): List<ProductUi> {
+    private fun filterProducts(
+        searchQuery: String,
+        showOnlyInStock: Boolean,
+        selectedCategory: String?
+    ): List<ProductUi> {
         return allProducts.filter { product ->
             val matchesSearch =
                 product.title.contains(searchQuery, ignoreCase = true) ||
@@ -189,7 +200,10 @@ class ProductCatalogViewModel : ViewModel() {
             val matchesStock =
                 !showOnlyInStock || product.stock > 0
 
-            matchesSearch && matchesStock
+            val matchesCategory =
+                selectedCategory == null || product.category == selectedCategory
+
+            matchesSearch && matchesStock && matchesCategory
         }
     }
 
@@ -200,7 +214,8 @@ class ProductCatalogViewModel : ViewModel() {
                 searchQuery = newValue,
                 products = filterProducts(
                     searchQuery = newValue,
-                    showOnlyInStock = currentState.showOnlyInStock
+                    showOnlyInStock = currentState.showOnlyInStock,
+                    selectedCategory = currentState.selectedCategory
                 )
             )
         }
@@ -214,7 +229,27 @@ class ProductCatalogViewModel : ViewModel() {
                 showOnlyInStock = newShowOnlyInStock,
                 products = filterProducts(
                     searchQuery = currentState.searchQuery,
-                    showOnlyInStock = newShowOnlyInStock
+                    showOnlyInStock = newShowOnlyInStock,
+                    selectedCategory = currentState.selectedCategory
+                )
+            )
+        }
+    }
+
+    // Extension : clic sur une catégorie
+    // - si elle est déjà sélectionnée, on la désélectionne (retour à « toutes »)
+    // - sinon, elle devient la catégorie sélectionnée
+    fun onCategoryClick(category: String) {
+        _uiState.update { currentState ->
+            val newSelectedCategory =
+                if (currentState.selectedCategory == category) null else category
+
+            currentState.copy(
+                selectedCategory = newSelectedCategory,
+                products = filterProducts(
+                    searchQuery = currentState.searchQuery,
+                    showOnlyInStock = currentState.showOnlyInStock,
+                    selectedCategory = newSelectedCategory
                 )
             )
         }
@@ -255,6 +290,8 @@ fun ProductCatalogContainer(
         onToggleStockFilter = viewModel::onToggleStockFilter,
         favoriteProductIds = uiState.favoriteProductIds,
         onFavoriteClick = viewModel::onFavoriteClick,
+        selectedCategory = uiState.selectedCategory,
+        onCategoryClick = viewModel::onCategoryClick,
         onProductClick = onProductClick,
         modifier = modifier
     )
@@ -272,6 +309,8 @@ fun ProductCatalogScreen(
     onToggleStockFilter: () -> Unit,
     favoriteProductIds: List<Int>,
     onFavoriteClick: (Int) -> Unit,
+    selectedCategory: String?,
+    onCategoryClick: (String) -> Unit,
     onProductClick: (ProductUi) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -334,7 +373,11 @@ fun ProductCatalogScreen(
 
         // Les catégories sont reçues en paramètre
         item {
-            CategoryRow(categories = categories)
+            CategoryRow(
+                categories = categories,
+                selectedCategory = selectedCategory,
+                onCategoryClick = onCategoryClick
+            )
         }
 
         items(
@@ -413,14 +456,22 @@ fun ProductListItem(
 @Composable
 fun CategoryRow(
     categories: List<String>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    selectedCategory: String? = null,
+    onCategoryClick: ((String) -> Unit)? = null
 ) {
     LazyRow(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         items(categories) { category ->
-            CategoryChip(label = category)
+            CategoryChip(
+                label = category,
+                isSelected = category == selectedCategory,
+                onClick = onCategoryClick?.let { onClick ->
+                    { onClick(category) }
+                }
+            )
         }
     }
 }
@@ -553,16 +604,31 @@ fun ProductQuickInfoRow(
 @Composable
 fun CategoryChip(
     label: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isSelected: Boolean = false,
+    onClick: (() -> Unit)? = null
 ) {
+    val chipModifier = if (onClick != null) {
+        modifier
+            .clip(MaterialTheme.shapes.extraLarge)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { selected = isSelected }
+    } else {
+        modifier
+    }
+
     Surface(
-        modifier = modifier,
+        modifier = chipModifier,
         shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.secondary,
+        color = if (isSelected) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.secondary
+        },
         contentColor = MaterialTheme.colorScheme.onPrimary
     ) {
         Text(
-            text = label,
+            text = if (isSelected) "✓ $label" else label,
             modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
             style = MaterialTheme.typography.labelLarge
         )
@@ -858,6 +924,8 @@ fun ProductCatalogScreenLightPreview() {
             onToggleStockFilter = {},
             favoriteProductIds = listOf(1),
             onFavoriteClick = {},
+            selectedCategory = null,
+            onCategoryClick = {},
             onProductClick = {}
         )
     }
@@ -879,6 +947,8 @@ fun ProductCatalogScreenDarkPreview() {
             onToggleStockFilter = {},
             favoriteProductIds = listOf(2),
             onFavoriteClick = {},
+            selectedCategory = "Audio",
+            onCategoryClick = {},
             onProductClick = {}
         )
     }
