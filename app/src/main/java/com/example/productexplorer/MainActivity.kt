@@ -33,14 +33,14 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.productexplorer.ui.theme.ProductExplorerTheme
 
 class MainActivity : ComponentActivity() {
@@ -50,11 +50,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             ProductExplorerTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
-                    // TP6 : le catalogue remplace l'écran d'accueil au lancement
-                    // TP9 : on appelle le composable stateful
                     ProductCatalogContainer(
-                        products = sampleProducts(),
-                        categories = sampleCategories(),
                         onProductClick = {
                             // Plus tard : ouvrir le détail du produit
                         },
@@ -66,9 +62,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-// =====================================================================
-// DONNÉES (TP4)
-// =====================================================================
 
 data class ProductUi(
     val id: Int,
@@ -117,7 +110,6 @@ fun sampleProductOutOfStock(): ProductUi {
     )
 }
 
-// TP6 : liste locale de produits
 fun sampleProducts(): List<ProductUi> {
     return listOf(
         sampleProduct(),
@@ -151,45 +143,29 @@ fun sampleProducts(): List<ProductUi> {
     )
 }
 
-// TP6 : liste locale de catégories
 fun sampleCategories(): List<String> {
     return listOf("Smartphones", "Audio", "Wearables", "Maison")
 }
 
-// =====================================================================
-// ÉCRAN CATALOGUE (TP6)
-// =====================================================================
+// ÉCRAN CATALOGUE
 
-// =====================================================================
-// TP9 : COMPOSABLE STATEFUL — possède l'état et la logique
-// =====================================================================
+class ProductCatalogViewModel : ViewModel() {
 
-@Composable
-fun ProductCatalogContainer(
-    products: List<ProductUi>,
-    categories: List<String>,
-    onProductClick: (ProductUi) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    // Texte saisi dans la recherche (conservé après une rotation)
-    var searchQuery by rememberSaveable {
-        mutableStateOf("")
-    }
+    private val allProducts: List<ProductUi> = sampleProducts()
 
-    // Filtre « produits en stock uniquement »
-    var showOnlyInStock by rememberSaveable {
-        mutableStateOf(false)
-    }
+    val categories: List<String> = sampleCategories()
 
-    // Identifiants des produits favoris, ex. [1, 3]
-    var favoriteProductIds by rememberSaveable {
-        mutableStateOf(listOf<Int>())
-    }
+    var searchQuery by mutableStateOf("")
+        private set
 
-    // Liste filtrée : recalculée seulement si products, searchQuery
-    // ou showOnlyInStock changent
-    val filteredProducts = remember(products, searchQuery, showOnlyInStock) {
-        products.filter { product ->
+    var showOnlyInStock by mutableStateOf(false)
+        private set
+
+    var favoriteProductIds by mutableStateOf(listOf<Int>())
+        private set
+
+    val filteredProducts: List<ProductUi>
+        get() = allProducts.filter { product ->
             val matchesSearch =
                 product.title.contains(searchQuery, ignoreCase = true) ||
                         product.brand.contains(searchQuery, ignoreCase = true) ||
@@ -200,41 +176,48 @@ fun ProductCatalogContainer(
 
             matchesSearch && matchesStock
         }
+
+
+    fun onSearchQueryChange(newValue: String) {
+        searchQuery = newValue
     }
 
-    // Ajoute ou retire un produit des favoris (nouvelle liste à chaque fois)
-    fun toggleFavorite(productId: Int) {
+    fun onToggleStockFilter() {
+        showOnlyInStock = !showOnlyInStock
+    }
+
+    fun onFavoriteClick(productId: Int) {
         favoriteProductIds = if (favoriteProductIds.contains(productId)) {
             favoriteProductIds - productId
         } else {
             favoriteProductIds + productId
         }
     }
+}
 
-    // Les données descendent, les événements remontent
+// CONTAINER
+
+@Composable
+fun ProductCatalogContainer(
+    onProductClick: (ProductUi) -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: ProductCatalogViewModel = viewModel()
+) {
     ProductCatalogScreen(
-        products = filteredProducts,
-        categories = categories,
-        searchQuery = searchQuery,
-        onSearchQueryChange = { newValue ->
-            searchQuery = newValue
-        },
-        showOnlyInStock = showOnlyInStock,
-        onToggleStockFilter = {
-            showOnlyInStock = !showOnlyInStock
-        },
-        favoriteProductIds = favoriteProductIds,
-        onFavoriteClick = { productId ->
-            toggleFavorite(productId)
-        },
+        products = viewModel.filteredProducts,
+        categories = viewModel.categories,
+        searchQuery = viewModel.searchQuery,
+        onSearchQueryChange = viewModel::onSearchQueryChange,
+        showOnlyInStock = viewModel.showOnlyInStock,
+        onToggleStockFilter = viewModel::onToggleStockFilter,
+        favoriteProductIds = viewModel.favoriteProductIds,
+        onFavoriteClick = viewModel::onFavoriteClick,
         onProductClick = onProductClick,
         modifier = modifier
     )
 }
 
-// =====================================================================
-// TP9 : COMPOSABLE STATELESS — affiche les valeurs reçues, signale les clics
-// =====================================================================
+// COMPOSABLE STATELESS
 
 @Composable
 fun ProductCatalogScreen(
@@ -252,11 +235,8 @@ fun ProductCatalogScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            // TP7 : fond fourni par le thème (s'adapte au clair / sombre)
             .background(MaterialTheme.colorScheme.background),
-        // Marge intérieure autour du contenu de la liste
         contentPadding = PaddingValues(16.dp),
-        // Espace vertical entre les éléments de la liste
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         item {
@@ -340,7 +320,6 @@ fun ProductListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    // TP7 : carte qui utilise la forme, la couleur et l'élévation du thème
     Card(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
@@ -375,7 +354,6 @@ fun ProductListItem(
                 Text(text = "Voir le produit")
             }
             Spacer(modifier = Modifier.height(8.dp))
-            // TP8 : la carte affiche l'état favori et signale le clic
             Button(onClick = onFavoriteClick) {
                 Text(
                     text = if (isFavorite) {
@@ -404,9 +382,7 @@ fun CategoryRow(
     }
 }
 
-// =====================================================================
-// ÉCRAN D'ACCUEIL (TP5) — conservé, plus affiché au lancement
-// =====================================================================
+// ÉCRAN D'ACCUEIL
 
 @Composable
 fun ProductHomeScreen(
@@ -536,7 +512,6 @@ fun CategoryChip(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    // TP7 : couleur de fond + couleur de contenu fournies par le thème
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.extraLarge,
@@ -614,9 +589,7 @@ fun DailyOfferBox(
     }
 }
 
-// =====================================================================
-// ÉCRAN DÉTAIL (TP4) — conservé, plus affiché au lancement
-// =====================================================================
+// ÉCRAN DÉTAIL
 
 @Composable
 fun ProductDetailScreen(
@@ -824,20 +797,24 @@ fun AddToCartButton(
     }
 }
 
-// =====================================================================
 // PREVIEWS
-// =====================================================================
 
 @Preview(
     showBackground = true,
     name = "Catalogue - Light Theme"
 )
 @Composable
-fun ProductCatalogContainerLightPreview() {
+fun ProductCatalogScreenLightPreview() {
     ProductExplorerTheme(darkTheme = false) {
-        ProductCatalogContainer(
+        ProductCatalogScreen(
             products = sampleProducts(),
             categories = sampleCategories(),
+            searchQuery = "",
+            onSearchQueryChange = {},
+            showOnlyInStock = false,
+            onToggleStockFilter = {},
+            favoriteProductIds = listOf(1),
+            onFavoriteClick = {},
             onProductClick = {}
         )
     }
@@ -848,29 +825,16 @@ fun ProductCatalogContainerLightPreview() {
     name = "Catalogue - Dark Theme"
 )
 @Composable
-fun ProductCatalogContainerDarkPreview() {
+fun ProductCatalogScreenDarkPreview() {
     ProductExplorerTheme(darkTheme = true) {
-        ProductCatalogContainer(
-            products = sampleProducts(),
-            categories = sampleCategories(),
-            onProductClick = {}
-        )
-    }
-}
-
-// Écran stateless affiché directement avec des valeurs fixes
-@Preview(showBackground = true, name = "Catalogue - Stateless")
-@Composable
-fun ProductCatalogScreenStatelessPreview() {
-    ProductExplorerTheme {
         ProductCatalogScreen(
             products = sampleProducts(),
             categories = sampleCategories(),
-            searchQuery = "",
+            searchQuery = "audio",
             onSearchQueryChange = {},
-            showOnlyInStock = false,
+            showOnlyInStock = true,
             onToggleStockFilter = {},
-            favoriteProductIds = listOf(1),
+            favoriteProductIds = listOf(2),
             onFavoriteClick = {},
             onProductClick = {}
         )
